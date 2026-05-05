@@ -1,146 +1,158 @@
+import os
 import json
-import re
 import streamlit as st
 from openai import OpenAI
 
-st.set_page_config(
-    page_title="SEO OpenAI Tool",
-    page_icon="🔎",
-    layout="centered"
-)
+st.set_page_config(page_title="SEO Tool", layout="centered")
 
-st.title("🔎 SEO Title & Introduction Generator")
-st.caption("أدخل الكلمة المفتاحية ومفتاح OpenAI، وسيقوم النظام بتحليل نتائج البحث وتوليد عناوين ومقدمة.")
+st.title("SEO Content Tool")
 
-with st.sidebar:
-    st.header("الإعدادات")
-    api_key = st.text_input("OpenAI API Key", type="password", help="لن يتم حفظ المفتاح داخل المشروع.")
-    model = st.selectbox(
-        "اختر الموديل",
-        ["gpt-5.1", "gpt-5-mini", "gpt-4.1"],
-        index=0
-    )
-    max_title_chars = st.number_input("الحد الأقصى لحروف العنوان", min_value=40, max_value=90, value=69)
+# 🔑 إدخال API Key من الواجهة
+api_key = st.text_input("ضع OpenAI API Key", type="password")
 
-keyword = st.text_input("الكلمة المفتاحية", placeholder="مثال: تفسير أكل الحلويات في المنام للمتزوجة")
+if not api_key:
+    st.warning("أدخل API Key للمتابعة")
+    st.stop()
 
-SYSTEM_PROMPT = """
-أنت خبير SEO عربي محترف ومحرر محتوى يعرف كيف يحلل نتائج البحث وينتج عناوين ومقدمات طبيعية.
+client = OpenAI(api_key=api_key)
 
-مهمتك عند استلام كلمة مفتاحية:
-1- استخدم البحث على الويب لفهم نتائج Google/الويب المتاحة حول الكلمة المفتاحية.
-2- حلل نية المستخدم بدقة.
-3- حلل أنماط عناوين المنافسين دون نسخها.
-4- استخرج فجوة أو فرصة محتوى يمكن استغلالها.
-5- ولّد 5 عناوين SEO مختلفة لا تتجاوز الحد المطلوب من الأحرف.
-6- اختر أفضل عنوان بناءً على قوة الكلمة المفتاحية، وضوح النية، قابلية النقر، والتميز عن المنافسين.
-7- اكتب مقدمة عربية طبيعية ومباشرة تلبي نية المستخدم.
+# 🧭 Tabs
+tab1, tab2 = st.tabs(["توليد عنوان ومقدمة", "تحسين المقال"])
 
-قواعد مهمة:
-- لا تستخدم مقدمات عامة مثل: في عالم الأحلام، في عصرنا الحالي، لا شك أن.
-- لا تنسخ عناوين المنافسين.
-- لا تستخدم مبالغة أو وعود مضللة.
-- يجب أن تكون المقدمة طبيعية وبأسلوب بشري.
-- يجب أن يكون كل عنوان أقل من أو يساوي الحد المطلوب من الأحرف.
-- أخرج JSON فقط بدون Markdown وبدون شرح خارجي.
+# =========================
+# 🟢 TAB 1: Title Generator
+# =========================
+with tab1:
+    keyword = st.text_input("الكلمة المفتاحية")
 
-صيغة الإخراج المطلوبة:
+    SYSTEM_PROMPT_1 = """
+أنت خبير SEO عربي محترف.
+
+مهمتك:
+- تحليل نتائج البحث
+- فهم نية المستخدم
+- توليد 5 عناوين SEO (≤ 69 حرف)
+- اختيار أفضل عنوان
+- كتابة مقدمة طبيعية
+
+ممنوع:
+- الحشو
+- الأسلوب الآلي
+- المقدمات العامة
+
+أخرج النتيجة JSON:
 {
   "search_intent": "",
-  "competitor_patterns": [""],
-  "content_gap": "",
   "best_title": "",
-  "titles": ["", "", "", "", ""],
+  "titles": [],
   "introduction": ""
 }
 """
 
-
-def extract_json(text: str) -> dict:
-    """يحاول استخراج JSON حتى لو رجع النموذج نصًا زائدًا."""
-    text = text.strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", text, re.DOTALL)
-        if not match:
-            raise
-        return json.loads(match.group(0))
-
-
-def generate_seo(api_key: str, keyword: str, model: str, max_title_chars: int) -> dict:
-    client = OpenAI(api_key=api_key)
-
-    user_prompt = f"""
-حلل نتائج البحث المتاحة للكلمة المفتاحية التالية:
-{keyword}
-
-المطلوب:
-- تحليل نية البحث.
-- تحليل أنماط المنافسين.
-- استخراج فرصة محتوى.
-- توليد 5 عناوين SEO لا تتجاوز {max_title_chars} حرفًا.
-- اختيار أفضل عنوان.
-- كتابة مقدمة عربية طبيعية ومباشرة.
-"""
-
-    response = client.responses.create(
-        model=model,
-        tools=[{"type": "web_search"}],
-        input=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt}
-        ]
-    )
-
-    return extract_json(response.output_text)
-
-
-if st.button("توليد النتيجة", type="primary"):
-    if not api_key.strip():
-        st.error("ضع مفتاح OpenAI أولاً من القائمة الجانبية.")
-    elif not keyword.strip():
-        st.error("اكتب الكلمة المفتاحية أولاً.")
-    else:
-        with st.spinner("جاري تحليل النتائج وتوليد العناوين والمقدمة..."):
-            try:
-                data = generate_seo(api_key, keyword, model, int(max_title_chars))
-
-                st.subheader("نية البحث")
-                st.write(data.get("search_intent", ""))
-
-                st.subheader("أنماط المنافسين")
-                patterns = data.get("competitor_patterns", [])
-                if patterns:
-                    for item in patterns:
-                        st.write(f"- {item}")
-                else:
-                    st.write("لم يتم استخراج أنماط واضحة.")
-
-                st.subheader("فجوة / فرصة المحتوى")
-                st.write(data.get("content_gap", ""))
-
-                st.subheader("أفضل عنوان")
-                best_title = data.get("best_title", "")
-                st.success(f"{best_title} — {len(best_title)} حرف")
-
-                st.subheader("5 عناوين مقترحة")
-                titles = data.get("titles", [])
-                for i, title in enumerate(titles, start=1):
-                    length = len(title)
-                    status = "✅" if length <= max_title_chars else "⚠️"
-                    st.write(f"{i}. {title} — {length} حرف {status}")
-
-                st.subheader("المقدمة")
-                st.write(data.get("introduction", ""))
-
-                st.download_button(
-                    "تحميل النتيجة JSON",
-                    data=json.dumps(data, ensure_ascii=False, indent=2),
-                    file_name="seo_result.json",
-                    mime="application/json"
+    if st.button("توليد"):
+        if not keyword:
+            st.warning("أدخل الكلمة المفتاحية")
+        else:
+            with st.spinner("جاري التحليل..."):
+                response = client.responses.create(
+                    model="gpt-5.1",
+                    tools=[{"type": "web_search"}],
+                    input=[
+                        {"role": "system", "content": SYSTEM_PROMPT_1},
+                        {"role": "user", "content": f"حلل هذه الكلمة: {keyword}"}
+                    ]
                 )
 
-            except Exception as e:
-                st.error("حدث خطأ أثناء التشغيل.")
-                st.code(str(e))
+                result = response.output_text
+
+                try:
+                    data = json.loads(result)
+
+                    st.subheader("نية البحث")
+                    st.write(data.get("search_intent"))
+
+                    st.subheader("أفضل عنوان")
+                    st.success(data.get("best_title"))
+
+                    st.subheader("العناوين")
+                    for t in data.get("titles", []):
+                        st.write(f"- {t} ({len(t)} حرف)")
+
+                    st.subheader("المقدمة")
+                    st.write(data.get("introduction"))
+
+                except:
+                    st.write(result)
+
+# =========================
+# 🟢 TAB 2: Article Fixer
+# =========================
+with tab2:
+
+    article = st.text_area("ضع نص المقال هنا", height=300)
+
+    level = st.selectbox(
+        "مستوى التحسين",
+        ["خفيف (تصحيح فقط)", "متوسط (تصحيح + تقليل حشو)", "قوي (تحسين ترابط)"]
+    )
+
+    SYSTEM_PROMPT_2 = f"""
+أنت محرر لغوي عربي محترف.
+
+مهمتك:
+تحسين النص فقط بدون إعادة كتابته.
+
+القواعد:
+- لا تغير المعنى
+- لا تضف معلومات جديدة
+- لا تعيد كتابة المقال
+- حافظ على أسلوب الكاتب
+- لا تجعل النص يبدو مكتوب بالذكاء الاصطناعي
+
+حسب المستوى:
+{level}
+
+قم بـ:
+- تصحيح الإملاء
+- تصحيح اللغة
+- إزالة الحشو
+- تحسين الترابط
+
+أخرج JSON:
+{{
+  "intent": "",
+  "improved_text": "",
+  "report": []
+}}
+"""
+
+    if st.button("تحسين المقال"):
+        if not article.strip():
+            st.warning("أدخل نص المقال")
+        else:
+            with st.spinner("جاري تحسين المقال..."):
+                response = client.responses.create(
+                    model="gpt-5.1",
+                    input=[
+                        {"role": "system", "content": SYSTEM_PROMPT_2},
+                        {"role": "user", "content": article}
+                    ]
+                )
+
+                result = response.output_text
+
+                try:
+                    data = json.loads(result)
+
+                    st.subheader("نية المستخدم")
+                    st.write(data.get("intent"))
+
+                    st.subheader("النص بعد التحسين")
+                    st.write(data.get("improved_text"))
+
+                    st.subheader("تقرير التعديلات")
+                    for item in data.get("report", []):
+                        st.write(f"- {item}")
+
+                except:
+                    st.write(result)
